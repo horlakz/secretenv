@@ -48,7 +48,9 @@ runs:
         # Add secrets_json if provided
         if [ "$SECRETS_PROVIDED" = "true" ]; then
           echo "✓ Adding secrets from secrets_json (auto-dump mode)"
-          echo '${{ inputs.secrets_json }}' | jq -r 'to_entries | .[] | "\(.key)=\(.value)"' >> "${{ inputs.file_path }}"
+          jq -r 'to_entries | .[] | "\(.key)=\(.value)"' >> "${{ inputs.file_path }}" <<'SECRETENV_JSON_EOF'
+        ${{ inputs.secrets_json }}
+        SECRETENV_JSON_EOF
         fi
         
         # Add explicit env_vars if provided (will override any duplicates from secrets_json)
