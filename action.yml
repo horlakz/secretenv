@@ -1,0 +1,52 @@
+name: "Write .env file from secrets"
+description: "Creates a .env file using provided secret inputs. Supports both automatic dumping of all secrets and explicit env vars."
+author: "horlakz"
+
+branding:
+  icon: "lock"
+  color: "green"
+
+inputs:
+  secrets_json:
+    description: "JSON string of all secrets (use toJSON(secrets) to pass all secrets automatically)"
+    required: false
+  env_vars:
+    description: "Explicit multiline KEY=VALUE pairs to write (can be used with secrets_json)"
+    required: false
+  file_path:
+    description: "Path where .env file should be created (default: .env)"
+    required: false
+    default: ".env"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Write .env file
+      shell: bash
+      run: |
+        echo "🔒 Writing .env file to ${{ inputs.file_path }}..."
+        
+        # Check if at least one input is provided
+        if [ -z "${{ inputs.secrets_json }}" ] && [ -z "${{ inputs.env_vars }}" ]; then
+          echo "❌ Error: Either secrets_json or env_vars (or both) must be provided"
+          exit 1
+        fi
+        
+        # Create/clear the file
+        > "${{ inputs.file_path }}"
+        
+        # Add secrets_json if provided
+        if [ -n "${{ inputs.secrets_json }}" ]; then
+          echo "✓ Adding secrets from secrets_json (auto-dump mode)"
+          echo '${{ inputs.secrets_json }}' | jq -r 'to_entries | .[] | "\(.key)=\(.value)"' >> "${{ inputs.file_path }}"
+        fi
+        
+        # Add explicit env_vars if provided (will override any duplicates from secrets_json)
+        if [ -n "${{ inputs.env_vars }}" ]; then
+          echo "✓ Adding explicit env_vars"
+          echo "${{ inputs.env_vars }}" >> "${{ inputs.file_path }}"
+        fi
+        
+        # Count variables
+        VAR_COUNT=$(grep -c "=" "${{ inputs.file_path }}" || echo "0")
+        echo "✅ .env file created at ${{ inputs.file_path }} with $VAR_COUNT variables"

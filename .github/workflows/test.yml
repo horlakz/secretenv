@@ -1,0 +1,139 @@
+name: Test Action
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-auto-dump:
+    name: Test Auto-Dump Mode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Create test secrets file
+        uses: ./
+        with:
+          secrets_json: ${{ toJSON(secrets) }}
+          file_path: .env.test
+      
+      - name: Verify file was created
+        run: |
+          if [ ! -f .env.test ]; then
+            echo "❌ .env.test was not created"
+            exit 1
+          fi
+          echo "✅ .env.test created successfully"
+          echo "File contents:"
+          cat .env.test
+
+  test-explicit-mode:
+    name: Test Explicit Mode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Create .env with explicit variables
+        uses: ./
+        with:
+          env_vars: |
+            NODE_ENV=test
+            PORT=3000
+            API_URL=https://api.test.com
+            DEBUG=true
+      
+      - name: Verify variables
+        run: |
+          if [ ! -f .env ]; then
+            echo "❌ .env was not created"
+            exit 1
+          fi
+          
+          source .env
+          
+          if [ "$NODE_ENV" != "test" ]; then
+            echo "❌ NODE_ENV not set correctly"
+            exit 1
+          fi
+          
+          if [ "$PORT" != "3000" ]; then
+            echo "❌ PORT not set correctly"
+            exit 1
+          fi
+          
+          echo "✅ All variables set correctly"
+
+  test-hybrid-mode:
+    name: Test Hybrid Mode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Create .env with both modes
+        uses: ./
+        with:
+          secrets_json: ${{ toJSON(secrets) }}
+          env_vars: |
+            ENVIRONMENT=production
+            BUILD_NUMBER=${{ github.run_number }}
+            GIT_SHA=${{ github.sha }}
+      
+      - name: Verify hybrid file
+        run: |
+          if [ ! -f .env ]; then
+            echo "❌ .env was not created"
+            exit 1
+          fi
+          
+          if ! grep -q "ENVIRONMENT=production" .env; then
+            echo "❌ Custom variables not found"
+            exit 1
+          fi
+          
+          echo "✅ Hybrid mode working correctly"
+          echo "Variables count: $(grep -c "=" .env)"
+
+  test-custom-path:
+    name: Test Custom File Path
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Create .env in custom location
+        uses: ./
+        with:
+          env_vars: |
+            TEST=true
+          file_path: ./config/.env.production
+      
+      - name: Verify custom path
+        run: |
+          if [ ! -f ./config/.env.production ]; then
+            echo "❌ File not created at custom path"
+            exit 1
+          fi
+          echo "✅ Custom path working correctly"
+
+  test-error-handling:
+    name: Test Error Handling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Test missing inputs (should fail)
+        id: test_fail
+        continue-on-error: true
+        uses: ./
+        with:
+          file_path: .env
+      
+      - name: Verify error was caught
+        run: |
+          if [ "${{ steps.test_fail.outcome }}" != "failure" ]; then
+            echo "❌ Action should have failed with no inputs"
+            exit 1
+          fi
+          echo "✅ Error handling works correctly"
