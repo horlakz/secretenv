@@ -26,8 +26,11 @@ runs:
       run: |
         echo "🔒 Writing .env file to ${{ inputs.file_path }}..."
         
-        # Check if at least one input is provided
-        if [ -z "${{ inputs.secrets_json }}" ] && [ -z "${{ inputs.env_vars }}" ]; then
+        # Check if at least one input is provided using GitHub Actions boolean logic
+        SECRETS_PROVIDED="${{ inputs.secrets_json != '' }}"
+        ENVVARS_PROVIDED="${{ inputs.env_vars != '' }}"
+        
+        if [ "$SECRETS_PROVIDED" != "true" ] && [ "$ENVVARS_PROVIDED" != "true" ]; then
           echo "❌ Error: Either secrets_json or env_vars (or both) must be provided"
           exit 1
         fi
@@ -43,15 +46,17 @@ runs:
         > "${{ inputs.file_path }}"
         
         # Add secrets_json if provided
-        if [ -n "${{ inputs.secrets_json }}" ]; then
+        if [ "$SECRETS_PROVIDED" = "true" ]; then
           echo "✓ Adding secrets from secrets_json (auto-dump mode)"
           echo '${{ inputs.secrets_json }}' | jq -r 'to_entries | .[] | "\(.key)=\(.value)"' >> "${{ inputs.file_path }}"
         fi
         
         # Add explicit env_vars if provided (will override any duplicates from secrets_json)
-        if [ -n "${{ inputs.env_vars }}" ]; then
+        if [ "$ENVVARS_PROVIDED" = "true" ]; then
           echo "✓ Adding explicit env_vars"
-          echo "${{ inputs.env_vars }}" >> "${{ inputs.file_path }}"
+          cat <<'SECRETENV_EOF' >> "${{ inputs.file_path }}"
+        ${{ inputs.env_vars }}
+        SECRETENV_EOF
         fi
         
         # Count variables
