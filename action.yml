@@ -32,6 +32,13 @@ runs:
           exit 1
         fi
         
+        # Create parent directory if it doesn't exist
+        FILE_DIR=$(dirname "${{ inputs.file_path }}")
+        if [ "$FILE_DIR" != "." ]; then
+          mkdir -p "$FILE_DIR"
+          echo "✓ Created directory: $FILE_DIR"
+        fi
+        
         # Create/clear the file
         > "${{ inputs.file_path }}"
         
