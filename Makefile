@@ -1,17 +1,21 @@
-.PHONY: help tag-patch tag-minor tag-major push-tags
+.PHONY: help tag-patch tag-minor tag-major release-patch release-minor release-major
 
 # Default target
 help:
 	@echo "SecretEnv GitHub Action - Release Management"
 	@echo ""
 	@echo "Usage:"
-	@echo "  make tag-patch MSG='Your commit message'  - Create patch version (v1.0.x)"
-	@echo "  make tag-minor MSG='Your commit message'  - Create minor version (v1.x.0)"
-	@echo "  make tag-major MSG='Your commit message'  - Create major version (vx.0.0)"
-	@echo "  make push-tags                            - Push all tags to remote"
+	@echo "  make release-patch MSG='Your commit message'  - Create patch release with GitHub Release"
+	@echo "  make release-minor MSG='Your commit message'  - Create minor release with GitHub Release"
+	@echo "  make release-major MSG='Your commit message'  - Create major release with GitHub Release"
+	@echo ""
+	@echo "Legacy (manual push):"
+	@echo "  make tag-patch MSG='Your commit message'     - Create patch version tag only"
+	@echo "  make tag-minor MSG='Your commit message'     - Create minor version tag only"
+	@echo "  make tag-major MSG='Your commit message'     - Create major version tag only"
 	@echo ""
 	@echo "Example:"
-	@echo "  make tag-patch MSG='Fix binary operator error with empty values'"
+	@echo "  make release-patch MSG='Fix binary operator error with empty values'"
 
 # Get current version
 CURRENT_VERSION := $(shell git tag -l 'v*.*.*' | sort -V | tail -n 1 | sed 's/^v//')
@@ -68,9 +72,70 @@ tag-major: check-msg
 	echo "⚠️  Major version change! Update README examples if needed" && \
 	echo "Run 'make push-tags' to push to remote"
 
-# Push all tags to remote
+# Push all tags to remote (legacy)
 push-tags:
 	@echo "Pushing all tags to remote..."
 	@git push origin --tags --force
 	@echo "✅ All tags pushed successfully!"
 	@echo "Your action is now published at: horlakz/secretenv@v$(MAJOR)"
+
+# Create patch release with GitHub CLI
+release-patch: check-msg
+	@echo "Current version: v$(CURRENT_VERSION)"
+	@NEW_PATCH=$$(($(PATCH) + 1)); \
+	NEW_VERSION="$(MAJOR).$(MINOR).$$NEW_PATCH"; \
+	echo "Creating patch release: v$$NEW_VERSION"; \
+	git add -A && \
+	git commit -m "$(MSG)" && \
+	git push origin main && \
+	git tag -a "v$$NEW_VERSION" -m "$(MSG)" && \
+	git tag -fa "v$(MAJOR)" -m "Update v$(MAJOR) to $$NEW_VERSION" && \
+	git push origin "v$$NEW_VERSION" && \
+	git push origin "v$(MAJOR)" --force && \
+	gh release create "v$$NEW_VERSION" \
+		--title "v$$NEW_VERSION" \
+		--notes "$(MSG)" \
+		--latest && \
+	echo "✅ Release v$$NEW_VERSION published!" && \
+	echo "🚀 Action available at: horlakz/secretenv@v$(MAJOR)"
+
+# Create minor release with GitHub CLI
+release-minor: check-msg
+	@echo "Current version: v$(CURRENT_VERSION)"
+	@NEW_MINOR=$$(($(MINOR) + 1)); \
+	NEW_VERSION="$(MAJOR).$$NEW_MINOR.0"; \
+	echo "Creating minor release: v$$NEW_VERSION"; \
+	git add -A && \
+	git commit -m "$(MSG)" && \
+	git push origin main && \
+	git tag -a "v$$NEW_VERSION" -m "$(MSG)" && \
+	git tag -fa "v$(MAJOR)" -m "Update v$(MAJOR) to $$NEW_VERSION" && \
+	git push origin "v$$NEW_VERSION" && \
+	git push origin "v$(MAJOR)" --force && \
+	gh release create "v$$NEW_VERSION" \
+		--title "v$$NEW_VERSION" \
+		--notes "$(MSG)" \
+		--latest && \
+	echo "✅ Release v$$NEW_VERSION published!" && \
+	echo "🚀 Action available at: horlakz/secretenv@v$(MAJOR)"
+
+# Create major release with GitHub CLI
+release-major: check-msg
+	@echo "Current version: v$(CURRENT_VERSION)"
+	@NEW_MAJOR=$$(($(MAJOR) + 1)); \
+	NEW_VERSION="$$NEW_MAJOR.0.0"; \
+	echo "Creating major release: v$$NEW_VERSION"; \
+	git add -A && \
+	git commit -m "$(MSG)" && \
+	git push origin main && \
+	git tag -a "v$$NEW_VERSION" -m "$(MSG)" && \
+	git tag -a "v$$NEW_MAJOR" -m "Create v$$NEW_MAJOR major version" && \
+	git push origin "v$$NEW_VERSION" && \
+	git push origin "v$$NEW_MAJOR" && \
+	gh release create "v$$NEW_VERSION" \
+		--title "v$$NEW_VERSION - Major Release" \
+		--notes "$(MSG)%0A%0A⚠️ **Breaking Changes** - This is a major version update." \
+		--latest && \
+	echo "✅ Release v$$NEW_VERSION published!" && \
+	echo "⚠️  Major version change! Update README examples to use v$$NEW_MAJOR" && \
+	echo "🚀 Action available at: horlakz/secretenv@v$$NEW_MAJOR"
