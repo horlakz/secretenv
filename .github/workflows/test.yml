@@ -137,3 +137,129 @@ jobs:
             exit 1
           fi
           echo "✅ Error handling works correctly"
+
+  test-exclusions-and-raw-values:
+    name: Test Exclusions and Raw Values
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env with exclusions and raw values
+        id: create_env
+        uses: ./
+        with:
+          secrets_json: |
+            {
+              "GITHUB_TOKEN": "default token",
+              "github_token": "default token lower",
+              "KEEP_ME": "visible",
+              "DROP_ME": "hidden",
+              "SMTP_FROM": "Name Full",
+              "PRIVATE_KEY": "-----BEGIN RSA PRIVATE KEY-----\nabc def\n-----END RSA PRIVATE KEY-----"
+            }
+          exclude_vars: |
+            DROP_ME
+            EXPLICIT_ONLY
+          env_vars: |
+            EXPLICIT_ONLY=kept even though excluded
+          file_path: .env.raw-test
+
+      - name: Verify exclusions and raw output
+        run: |
+          if [ ! -f .env.raw-test ]; then
+            echo "❌ .env.raw-test was not created"
+            exit 1
+          fi
+
+          if grep -q '^DROP_ME=' .env.raw-test; then
+            echo "❌ DROP_ME should have been excluded from secrets_json"
+            exit 1
+          fi
+
+          if grep -q '^GITHUB_TOKEN=\|^github_token=' .env.raw-test; then
+            echo "❌ Default GitHub token should be excluded unless explicitly included"
+            exit 1
+          fi
+
+          if ! grep -q '^KEEP_ME=visible$' .env.raw-test; then
+            echo "❌ KEEP_ME was not written"
+            exit 1
+          fi
+
+          if ! grep -q '^SMTP_FROM=Name Full$' .env.raw-test; then
+            echo "❌ SMTP_FROM with spaces was not written raw"
+            exit 1
+          fi
+
+          if ! grep -q '^EXPLICIT_ONLY=kept even though excluded$' .env.raw-test; then
+            echo "❌ Explicit env_vars should not be filtered by exclude_vars"
+            exit 1
+          fi
+
+          if ! grep -q '^PRIVATE_KEY=-----BEGIN RSA PRIVATE KEY-----$' .env.raw-test; then
+            echo "❌ Multiline private-key-like value was not written raw"
+            exit 1
+          fi
+
+          if ! grep -q '^abc def$' .env.raw-test; then
+            echo "❌ Multiline private-key-like body was not preserved"
+            exit 1
+          fi
+
+          echo "✅ Exclusions and raw value behavior working correctly"
+
+      - name: Create .env with GitHub token explicitly included
+        uses: ./
+        with:
+          secrets_json: |
+            {
+              "GITHUB_TOKEN": "included token",
+              "KEEP_ME": "visible"
+            }
+          include_github_token: true
+          file_path: .env.github-token-test
+
+      - name: Verify GitHub token opt-in
+        run: |
+          if ! grep -q '^GITHUB_TOKEN=included token$' .env.github-token-test; then
+            echo "❌ GITHUB_TOKEN should be included when include_github_token is true"
+            exit 1
+          fi
+
+          echo "✅ GitHub token opt-in behavior working correctly"
+
+      - name: Verify warnings do not leak values
+        run: |
+          tmpdir="$(mktemp -d)"
+          log_file="$tmpdir/write-env.log"
+
+          FILE_PATH="$tmpdir/.env" \
+          SECRETS_PROVIDED=true \
+          ENVVARS_PROVIDED=true \
+          SECRETS_JSON='{"SMTP_FROM":"Secret Sender","PRIVATE_KEY":"-----BEGIN RSA PRIVATE KEY-----\nsecret body\n-----END RSA PRIVATE KEY-----"}' \
+          EXCLUDE_VARS='' \
+          INCLUDE_GITHUB_TOKEN=false \
+          ENV_VARS='EXPLICIT_SPACE=hidden value' \
+          ./write-env.sh > "$log_file"
+
+          if ! grep -q 'SMTP_FROM contains whitespace' "$log_file"; then
+            echo "❌ Expected SMTP_FROM warning"
+            exit 1
+          fi
+
+          if ! grep -q 'PRIVATE_KEY contains whitespace' "$log_file"; then
+            echo "❌ Expected PRIVATE_KEY warning"
+            exit 1
+          fi
+
+          if ! grep -q 'EXPLICIT_SPACE contains unquoted whitespace' "$log_file"; then
+            echo "❌ Expected EXPLICIT_SPACE warning"
+            exit 1
+          fi
+
+          if grep -q 'Secret Sender\|secret body\|hidden value' "$log_file"; then
+            echo "❌ Warning logs leaked a secret value"
+            exit 1
+          fi
+
+          echo "✅ Warnings include variable names without leaking values"

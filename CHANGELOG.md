@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `exclude_vars` input for skipping selected secrets in `secrets_json` auto-dump mode
+- `include_github_token` input for explicitly writing GitHub's automatic token when needed
+- Safe warnings for whitespace-containing values that may not work with shell-style `.env` loading
+
+### Changed
+- GitHub's automatic `GITHUB_TOKEN` is excluded from auto-dump mode by default
+- Documented raw output behavior for values with spaces and multiline private keys
+
 ## [1.0.0] - 2025-12-02
 
 ### Added

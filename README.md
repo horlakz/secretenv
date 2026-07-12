@@ -8,6 +8,7 @@
 
 - 🔐 **Secure**: Handles secrets safely without exposing them in logs
 - 🚀 **Auto-dump mode**: Automatically include all repository secrets with one line
+- 🎯 **Exclusions**: Skip selected secrets when auto-dumping
 - 📝 **Explicit mode**: Manually specify exactly which variables you need
 - 🔀 **Hybrid mode**: Combine both secrets and custom variables in one step
 - 📁 **Flexible paths**: Write to any file location in your workflow
@@ -73,6 +74,32 @@ Write to a specific location:
     file_path: ./config/.env.production
 ```
 
+### Exclude Secrets from Auto-Dump
+
+Skip selected repository secrets while still using auto-dump mode:
+
+```yaml
+- name: Generate .env file without selected secrets
+  uses: horlakz/secretenv@v1
+  with:
+    secrets_json: ${{ toJSON(secrets) }}
+    exclude_vars: |
+      UNUSED_SECRET
+      LEGACY_API_KEY
+```
+
+`exclude_vars` applies only to `secrets_json`. Variables listed in `env_vars` are always written because they are explicit.
+
+SecretEnv also excludes GitHub's automatic `GITHUB_TOKEN` from auto-dump mode by default. If you intentionally need it in the generated file, opt in explicitly:
+
+```yaml
+- name: Generate .env with GITHUB_TOKEN
+  uses: horlakz/secretenv@v1
+  with:
+    secrets_json: ${{ toJSON(secrets) }}
+    include_github_token: true
+```
+
 ### Hybrid Mode (Secrets + Custom Variables)
 
 Combine repository secrets with additional environment-specific variables:
@@ -94,9 +121,11 @@ This creates a `.env` file with all your secrets PLUS the custom variables you s
 ## 📋 Inputs
 
 | Input | Description | Required | Default |
-|-------|-------------|----------|---------||
+|-------|-------------|----------|---------|
 | `secrets_json` | JSON string of all secrets from `toJSON(secrets)` | No* | - |
 | `env_vars` | Multiline KEY=VALUE pairs | No* | - |
+| `exclude_vars` | Comma- or newline-separated secret names to exclude from `secrets_json` | No | - |
+| `include_github_token` | Include GitHub's automatic `GITHUB_TOKEN` from `secrets_json` auto-dump mode | No | `false` |
 | `file_path` | Destination path for the .env file | No | `.env` |
 
 \* **Note**: You must provide either `secrets_json` or `env_vars`, or both for hybrid mode.
@@ -185,6 +214,26 @@ jobs:
       ENVIRONMENT=production
 ```
 
+
+## ⚠️ Values with Spaces and Private Keys
+
+SecretEnv writes values exactly as received. It does not add quotes, escape newlines, or rewrite private keys. This keeps existing workflows compatible, but different `.env` consumers handle edge cases differently.
+
+Values with spaces can be written:
+
+```env
+SMTP_FROM=Name Full
+```
+
+Many dotenv parsers accept this, but shell-style `source .env` treats the space as a command separator unless the value is quoted:
+
+```env
+SMTP_FROM="Name Full"
+```
+
+Multiline private keys are also written raw, but raw multiline `.env` values are not portable across every parser. For better compatibility, store private keys as escaped `\n`, base64, or in the exact format your app/framework dotenv parser expects.
+
+When SecretEnv detects whitespace that may break shell-style loading, it warns with the variable name only and never prints the secret value.
 
 ## 🔒 Security Best Practices
 

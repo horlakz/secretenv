@@ -13,6 +13,13 @@ inputs:
   env_vars:
     description: "Explicit multiline KEY=VALUE pairs to write (can be used with secrets_json)"
     required: false
+  exclude_vars:
+    description: "Comma- or newline-separated secret names to exclude from secrets_json auto-dump mode"
+    required: false
+  include_github_token:
+    description: "Set to true to include the automatically provided GITHUB_TOKEN in secrets_json auto-dump mode"
+    required: false
+    default: "false"
   file_path:
     description: "Path where .env file should be created (default: .env)"
     required: false
@@ -23,44 +30,12 @@ runs:
   steps:
     - name: Write .env file
       shell: bash
-      run: |
-        echo "🔒 Writing .env file to ${{ inputs.file_path }}..."
-        
-        # Check if at least one input is provided using GitHub Actions boolean logic
-        SECRETS_PROVIDED="${{ inputs.secrets_json != '' }}"
-        ENVVARS_PROVIDED="${{ inputs.env_vars != '' }}"
-        
-        if [ "$SECRETS_PROVIDED" != "true" ] && [ "$ENVVARS_PROVIDED" != "true" ]; then
-          echo "❌ Error: Either secrets_json or env_vars (or both) must be provided"
-          exit 1
-        fi
-        
-        # Create parent directory if it doesn't exist
-        FILE_DIR=$(dirname "${{ inputs.file_path }}")
-        if [ "$FILE_DIR" != "." ]; then
-          mkdir -p "$FILE_DIR"
-          echo "✓ Created directory: $FILE_DIR"
-        fi
-        
-        # Create/clear the file
-        > "${{ inputs.file_path }}"
-        
-        # Add secrets_json if provided
-        if [ "$SECRETS_PROVIDED" = "true" ]; then
-          echo "✓ Adding secrets from secrets_json (auto-dump mode)"
-          jq -r 'to_entries | .[] | "\(.key)=\(.value)"' >> "${{ inputs.file_path }}" <<'SECRETENV_JSON_EOF'
-        ${{ inputs.secrets_json }}
-        SECRETENV_JSON_EOF
-        fi
-        
-        # Add explicit env_vars if provided (will override any duplicates from secrets_json)
-        if [ "$ENVVARS_PROVIDED" = "true" ]; then
-          echo "✓ Adding explicit env_vars"
-          cat <<'SECRETENV_EOF' >> "${{ inputs.file_path }}"
-        ${{ inputs.env_vars }}
-        SECRETENV_EOF
-        fi
-        
-        # Count variables
-        VAR_COUNT=$(grep -c "=" "${{ inputs.file_path }}" || echo "0")
-        echo "✅ .env file created at ${{ inputs.file_path }} with $VAR_COUNT variables"
+      env:
+        FILE_PATH: ${{ inputs.file_path }}
+        SECRETS_PROVIDED: ${{ inputs.secrets_json != '' }}
+        ENVVARS_PROVIDED: ${{ inputs.env_vars != '' }}
+        SECRETS_JSON: ${{ inputs.secrets_json }}
+        ENV_VARS: ${{ inputs.env_vars }}
+        EXCLUDE_VARS: ${{ inputs.exclude_vars }}
+        INCLUDE_GITHUB_TOKEN: ${{ inputs.include_github_token }}
+      run: ${{ github.action_path }}/write-env.sh
